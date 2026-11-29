@@ -24,6 +24,7 @@ import { alpha } from '@mui/material/styles';
 import CloseRounded from '@mui/icons-material/CloseRounded';
 import MoreVertRounded from '@mui/icons-material/MoreVertRounded';
 import ContentCopyRounded from '@mui/icons-material/ContentCopyRounded';
+import FileDownloadRounded from '@mui/icons-material/FileDownloadRounded';
 import RestartAltRounded from '@mui/icons-material/RestartAltRounded';
 import DeleteOutlineRounded from '@mui/icons-material/DeleteOutlineRounded';
 import CheckRounded from '@mui/icons-material/CheckRounded';
@@ -42,7 +43,7 @@ import { formatDate } from '../lib/time';
 
 function Row({ label, description, children }) {
   return (
-    <Stack direction="row" spacing={2} sx={{ alignItems: 'center', justifyContent: 'space-between', minHeight: 48 }}>
+    <Stack component="label" direction="row" spacing={2} sx={{ cursor: 'pointer', alignItems: 'center', justifyContent: 'space-between', minHeight: 48 }}>
       <Box sx={{ minWidth: 0 }}>
         <Typography variant="body2" sx={{ fontWeight: 600 }}>
           {label}
@@ -74,7 +75,7 @@ const selectedRing = (theme, selected) => ({
   outlineOffset: selected ? 2 : 0,
 });
 
-export default function SettingsPanel({ face, now, onChange, onClose, onDuplicate, onReset, onDelete, canDelete }) {
+export default function SettingsPanel({ face, now, onChange, onClose, onDuplicate, onExport, onReset, onDelete, canDelete }) {
   const [tab, setTab] = useState(0);
   const [menuEl, setMenuEl] = useState(null);
   const set = (patch) => onChange(face.id, patch);
@@ -102,6 +103,12 @@ export default function SettingsPanel({ face, now, onChange, onClose, onDuplicat
               <ContentCopyRounded fontSize="small" />
             </ListItemIcon>
             <ListItemText>Duplicate watchface</ListItemText>
+          </MenuItem>
+          <MenuItem onClick={() => (setMenuEl(null), onExport([face.id]))}>
+            <ListItemIcon>
+              <FileDownloadRounded fontSize="small" />
+            </ListItemIcon>
+            <ListItemText>Export as JSON</ListItemText>
           </MenuItem>
           <MenuItem onClick={() => (setMenuEl(null), onReset(face.id))}>
             <ListItemIcon>
@@ -156,6 +163,9 @@ export default function SettingsPanel({ face, now, onChange, onClose, onDuplicat
                 <ToggleButton value="12">12-hour</ToggleButton>
                 <ToggleButton value="24">24-hour</ToggleButton>
               </ToggleButtonGroup>
+              <Row label="Leading zero" description={face.hour24 ? '03:24 instead of 3:24' : '03:24 PM instead of 3:24 PM'}>
+                <Switch checked={face.leadingZero} onChange={(e) => set({ leadingZero: e.target.checked })} />
+              </Row>
               <Row label="Show seconds">
                 <Switch checked={face.showSeconds} onChange={(e) => set({ showSeconds: e.target.checked })} />
               </Row>

@@ -61,7 +61,7 @@ export function offsetMinutes(tz, date = new Date()) {
 }
 
 /** Split time into parts so AM/PM can be styled separately. */
-export function timeParts(date, tz, { hour24, showSeconds }) {
+export function timeParts(date, tz, { hour24, showSeconds, leadingZero }) {
   const zone = resolveZone(tz);
   const key = `t|${zone}|${hour24}|${showSeconds}`;
   const parts = formatter(key, {
@@ -73,7 +73,8 @@ export function timeParts(date, tz, { hour24, showSeconds }) {
   }).formatToParts(date);
   const get = (t) => parts.find((p) => p.type === t)?.value;
   let hour = get('hour');
-  if (!hour24 && hour?.startsWith('0')) hour = hour.slice(1);
+  if (hour?.length === 1 && leadingZero) hour = `0${hour}`;
+  if (!leadingZero && hour?.length === 2 && hour.startsWith('0')) hour = hour.slice(1);
   const time = [hour, get('minute'), showSeconds ? get('second') : null].filter(Boolean).join(':');
   return { time, period: hour24 ? '' : get('dayPeriod') ?? '' };
 }

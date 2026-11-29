@@ -83,6 +83,7 @@ export const DEFAULT_FACE = {
   name: 'Local time',
   timeZone: 'local',
   hour24: true,
+  leadingZero: true,
   showSeconds: true,
   timeSize: 18,
   timeWeight: 600,

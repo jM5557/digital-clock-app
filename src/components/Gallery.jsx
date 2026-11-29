@@ -20,15 +20,18 @@ import AddRounded from '@mui/icons-material/AddRounded';
 import MoreVertRounded from '@mui/icons-material/MoreVertRounded';
 import TuneRounded from '@mui/icons-material/TuneRounded';
 import ContentCopyRounded from '@mui/icons-material/ContentCopyRounded';
+import FileDownloadRounded from '@mui/icons-material/FileDownloadRounded';
+import FileUploadRounded from '@mui/icons-material/FileUploadRounded';
 import DeleteOutlineRounded from '@mui/icons-material/DeleteOutlineRounded';
 import ChevronLeftRounded from '@mui/icons-material/ChevronLeftRounded';
 import ChevronRightRounded from '@mui/icons-material/ChevronRightRounded';
 import WatchfaceView from './WatchfaceView';
 import { cityName, offsetLabel, shortTime } from '../lib/time';
 
-export default function Gallery({ store, now, aspect, onClose, onOpen, onCustomize, onNew, onDelete }) {
+export default function Gallery({ store, now, aspect, onClose, onOpen, onCustomize, onNew, onDelete, onExport, onImport }) {
   const { faces, activeId, duplicateFace, moveFace } = store;
   const [menu, setMenu] = useState(null); // { el, id }
+  const [moreEl, setMoreEl] = useState(null);
   const menuIndex = menu ? faces.findIndex((f) => f.id === menu.id) : -1;
   const portrait = aspect < 1;
 
@@ -56,6 +59,11 @@ export default function Gallery({ store, now, aspect, onClose, onOpen, onCustomi
         <Button variant="contained" startIcon={<AddRounded />} onClick={onNew}>
           New
         </Button>
+        <Tooltip title="Import & export">
+          <IconButton onClick={(e) => setMoreEl(e.currentTarget)} aria-label="Import and export">
+            <MoreVertRounded />
+          </IconButton>
+        </Tooltip>
       </Stack>
 
       <Box sx={{ flex: 1, overflowY: 'auto', p: { xs: 2, sm: 3 } }}>
@@ -138,6 +146,12 @@ export default function Gallery({ store, now, aspect, onClose, onOpen, onCustomi
           </ListItemIcon>
           <ListItemText>Duplicate</ListItemText>
         </MenuItem>
+        <MenuItem onClick={() => (setMenu(null), onExport([menu.id]))}>
+          <ListItemIcon>
+            <FileDownloadRounded fontSize="small" />
+          </ListItemIcon>
+          <ListItemText>Export as JSON</ListItemText>
+        </MenuItem>
         <MenuItem disabled={menuIndex <= 0} onClick={() => moveFace(menu.id, -1)}>
           <ListItemIcon>
             <ChevronLeftRounded fontSize="small" />
@@ -160,6 +174,27 @@ export default function Gallery({ store, now, aspect, onClose, onOpen, onCustomi
             <DeleteOutlineRounded fontSize="small" />
           </ListItemIcon>
           <ListItemText>Delete</ListItemText>
+        </MenuItem>
+      </Menu>
+
+      <Menu
+        anchorEl={moreEl}
+        open={!!moreEl}
+        onClose={() => setMoreEl(null)}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+        transformOrigin={{ vertical: 'top', horizontal: 'right' }}
+      >
+        <MenuItem onClick={() => (setMoreEl(null), onImport())}>
+          <ListItemIcon>
+            <FileUploadRounded fontSize="small" />
+          </ListItemIcon>
+          <ListItemText primary="Import from JSON" secondary="Adds to your collection" />
+        </MenuItem>
+        <MenuItem onClick={() => (setMoreEl(null), onExport(faces.map((f) => f.id)))}>
+          <ListItemIcon>
+            <FileDownloadRounded fontSize="small" />
+          </ListItemIcon>
+          <ListItemText primary="Export all as JSON" secondary={`${faces.length} ${faces.length === 1 ? 'watchface' : 'watchfaces'}`} />
         </MenuItem>
       </Menu>
     </Box>

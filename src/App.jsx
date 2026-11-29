@@ -27,7 +27,8 @@ import WatchfaceView from './components/WatchfaceView';
 import SettingsPanel from './components/SettingsPanel';
 import Gallery from './components/Gallery';
 import NewWatchfaceDialog from './components/NewWatchfaceDialog';
-import { useWatchfaceStore } from './lib/store';
+import { exportDocument, parseImport, useWatchfaceStore } from './lib/store';
+import { downloadJson, pickJsonFile, safeFilename } from './lib/files';
 import { cityName, offsetLabel, useNow } from './lib/time';
 
 const DRAWER_W = 400;
@@ -202,6 +203,32 @@ export default function App() {
     const prev = faces.find((f) => f.id === id);
     store.resetFace(id);
     setToast({ message: 'Style reset to defaults', undo: () => store.updateFace(id, prev) });
+  };
+
+  const exportFaces = (ids) => {
+    const list = faces.filter((f) => ids.includes(f.id));
+    if (!list.length) return;
+    const name = list.length === 1 ? safeFilename(list[0].name) : 'watchfaces';
+    try {
+      downloadJson(`${name}.watchface.json`, exportDocument(list));
+      setToast({ message: list.length === 1 ? `Exported “${list[0].name}”` : `Exported ${list.length} watchfaces` });
+    } catch {
+      setToast({ message: 'Export failed in this browser' });
+    }
+  };
+
+  const importFromFile = async () => {
+    try {
+      const text = await pickJsonFile();
+      if (text == null) return;
+      const imported = parseImport(text);
+      store.importFaces(imported);
+      setToast({
+        message: imported.length === 1 ? `Imported “${imported[0].name}”` : `Imported ${imported.length} watchfaces`,
+      });
+    } catch (e) {
+      setToast({ message: e?.message || 'Could not import that file' });
+    }
   };
 
   const duplicate = (id) => {
@@ -416,6 +443,7 @@ export default function App() {
           onChange={store.updateFace}
           onClose={() => setSettingsOpen(false)}
           onDuplicate={duplicate}
+          onExport={exportFaces}
           onReset={reset}
           onDelete={remove}
           canDelete={faces.length > 1}
@@ -434,6 +462,8 @@ export default function App() {
             onCustomize={(id) => (store.setActive(id), setView('clock'), setSettingsOpen(true))}
             onNew={() => setNewOpen(true)}
             onDelete={remove}
+            onExport={exportFaces}
+            onImport={importFromFile}
           />
         </Box>
       </Fade>

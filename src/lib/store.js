@@ -1,5 +1,6 @@
+import { format } from 'date-fns';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BACKGROUNDS, DEFAULT_FACE, DEFAULT_PREFS, FONTS } from './constants';
+import { BACKGROUNDS, DATE_FORMATS, DEFAULT_FACE, DEFAULT_PREFS, FONTS, SIZE_LIMITS } from './constants';
 import { LOCAL_TZ, cityName } from './time';
 
 const KEY = 'watchfaces.v2';
@@ -10,15 +11,87 @@ const uid = () =>
 
 export const createFace = (overrides = {}) => ({ ...DEFAULT_FACE, ...overrides, id: uid() });
 
-/** Keep only known keys with valid values, so bad or old data can't break rendering. */
-function sanitizeFace(f) {
-  const face = { ...DEFAULT_FACE, ...f, id: f?.id || uid() };
+const HEX = /^#[0-9a-f]{6}$/i;
+const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
+
+function validZone(tz) {
+  if (tz === 'local') return true;
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: tz });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Build a clean watchface from untrusted data (storage or an imported file):
+ * only known keys, each with the right type and a sensible range.
+ */
+export function sanitizeFace(f, { newId = false } = {}) {
+  const src = f && typeof f === 'object' ? f : {};
+  const face = { ...DEFAULT_FACE };
+  for (const k of Object.keys(DEFAULT_FACE)) {
+    if (typeof src[k] === typeof DEFAULT_FACE[k]) face[k] = src[k];
+  }
+  face.id = !newId && typeof src.id === 'string' && src.id ? src.id : uid();
+  // Faces saved before this option existed keep their look: 24-hour padded, 12-hour not.
+  if (typeof src.leadingZero !== 'boolean') face.leadingZero = face.hour24;
+  face.name = face.name.trim().slice(0, 40) || 'Untitled';
+  if (!validZone(face.timeZone)) face.timeZone = 'local';
   if (!FONTS.some((x) => x.id === face.font)) face.font = DEFAULT_FACE.font;
   if (!BACKGROUNDS.some((x) => x.id === face.background)) face.background = DEFAULT_FACE.background;
-  for (const k of ['timeSize', 'dateSize', 'overlay', 'timeWeight']) {
-    if (!Number.isFinite(face[k])) face[k] = DEFAULT_FACE[k];
+  if (!DATE_FORMATS.some((x) => x.value === face.dateFormat)) {
+    // Allow custom patterns (e.g. from the original app) as long as date-fns can render them.
+    try {
+      if (face.dateFormat.length > 60) throw new Error();
+      format(new Date(), face.dateFormat);
+    } catch {
+      face.dateFormat = DEFAULT_FACE.dateFormat;
+    }
   }
+  if (!HEX.test(face.color)) face.color = DEFAULT_FACE.color;
+  const num = (k, lo, hi) => {
+    face[k] = Number.isFinite(face[k]) ? clamp(face[k], lo, hi) : DEFAULT_FACE[k];
+  };
+  num('timeSize', 0.2, SIZE_LIMITS.time.hardMax);
+  num('dateSize', 0.2, SIZE_LIMITS.date.hardMax);
+  num('overlay', 0, 90);
+  num('timeWeight', 100, 900);
   return face;
+}
+
+const FILE_TYPE = 'watchface';
+const FILE_VERSION = 2;
+
+/** JSON document for one or more watchfaces (ids are left out). */
+export function exportDocument(faces) {
+  const strip = ({ id, ...rest }) => rest; // eslint-disable-line no-unused-vars
+  return {
+    type: FILE_TYPE,
+    version: FILE_VERSION,
+    exportedAt: new Date().toISOString(),
+    watchfaces: faces.map(strip),
+  };
+}
+
+/** Accepts our export format, a bare watchface object, or an array of them. */
+export function parseImport(text) {
+  let data;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    throw new Error("That file isn't valid JSON.");
+  }
+  let list;
+  if (Array.isArray(data)) list = data;
+  else if (data && Array.isArray(data.watchfaces)) list = data.watchfaces;
+  else if (data && data.watchface && typeof data.watchface === 'object') list = [data.watchface];
+  else if (data && typeof data === 'object' && ('timeSize' in data || 'timeZone' in data || 'font' in data)) list = [data];
+  else throw new Error("No watchfaces found in that file.");
+  const faces = list.filter((f) => f && typeof f === 'object').slice(0, 100).map((f) => sanitizeFace(f, { newId: true }));
+  if (!faces.length) throw new Error('No watchfaces found in that file.');
+  return faces;
 }
 
 /** Import settings from the original single-clock app (v1), minus uploaded images. */
@@ -63,7 +136,7 @@ function initialState() {
     const raw = localStorage.getItem(KEY);
     if (raw) {
       const s = JSON.parse(raw);
-      const faces = Array.isArray(s.faces) && s.faces.length ? s.faces.map(sanitizeFace) : null;
+      const faces = Array.isArray(s.faces) && s.faces.length ? s.faces.map((f) => sanitizeFace(f)) : null;
       if (faces) {
         return {
           faces,
@@ -104,6 +177,12 @@ export function useWatchfaceStore() {
     const face = createFace(overrides);
     setState((s) => ({ ...s, faces: [...s.faces, face], activeId: face.id }));
     return face;
+  }, []);
+
+  /** Adds already-sanitized faces and shows the first one. */
+  const importFaces = useCallback((list) => {
+    if (!list.length) return;
+    setState((s) => ({ ...s, faces: [...s.faces, ...list], activeId: list[0].id }));
   }, []);
 
   const duplicateFace = useCallback((id) => {
@@ -174,6 +253,7 @@ export function useWatchfaceStore() {
     active,
     updateFace,
     addFace,
+    importFaces,
     duplicateFace,
     removeFace,
     moveFace,
